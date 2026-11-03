@@ -123,8 +123,14 @@ if IS_SAMPLE:
                 data_paths = [
                     'data/eta2mumu/00358503_00000016_1.allstreams.dst'
                 ]
+            elif DECAY == 'eta2mumumumu':
+                DaVinci().DDDBtag = '2018-v03.06'
+                DaVinci().CondDBtag = 'sim-20201113-8-vc-mu100-Sim10'
+                # event type 39114030 (MC 2018, MagUp), 00386169 root files
+                data_paths = [
+                    'data/eta2mumumumu/dat/00386169_00000021_1.allstreams.dst'
+                ]
             else:
-                # TODO: add other decay modes for local sample tests
                 raise ValueError("Invalid decay mode.")
         # Minbias
         else:  # 00090844 root files
@@ -153,8 +159,8 @@ if DECAY not in DECAYS:
     raise ValueError(f"Invalid decay mode. Must be one of {DECAYS}.")
     
 # Reconstruction.
-from Configurables import CombineParticles
-from StandardParticles import StdLooseMuons as muons
+from Configurables import CombineParticles, FilterDesktop
+from StandardParticles import StdAllLooseMuons as muons
 from StandardParticles import StdLooseAllPhotons as photons
 from StandardParticles import StdLooseElectrons as electrons
 from PhysSelPython.Wrappers import Selection, SelectionSequence
@@ -173,7 +179,8 @@ if not IS_MC:
     hlt = LoKi_Filters(HLT2_Code =
         "HLT_PASS_RE('Hlt2ExoticaPrmptDiMuonTurboDecision') | "
         "HLT_PASS_RE('Hlt2ExoticaDisplDiMuonDecision') | "
-        "HLT_PASS_RE('Hlt2ExoticaDiMuonNoIPTurboDecision')")
+        "HLT_PASS_RE('Hlt2ExoticaDiMuonNoIPTurboDecision') | "
+        "HLT_PASS_RE('Hlt2ExoticaQuadMuonNoIPDecision')")
     DaVinci().EventPreFilters = hlt.filters('TriggerFilters')
     # For Turbo data, RebuildSelection is required so that standard particle
     # makers source their inputs from the Turbo persistent reco containers.
@@ -181,6 +188,51 @@ if not IS_MC:
     muons   = RebuildSelection(muons)
     photons = RebuildSelection(photons)
     electrons = RebuildSelection(electrons)
+
+# Rebuilt HLT2 lines.
+# Hlt2ExoticaDisplDiMuon and Hlt2ExoticaQuadMuonNoIP are full-stream lines:
+# Turbo data holds their decisions but not their candidates or SelReports.
+# Their candidates are rebuilt here by applying the same cuts as the trigger
+# lines apply, as found from the TCK.
+shared_dimuon_cuts = (
+    "(PT > 500.0) & (P > 10000.0) & (TRGHOSTPROB < 0.3) & (PROBNNmu > 0.5) & "
+    "(TRCHI2DOF < 4)")
+shared_dimuons = Selection(
+    'RebuiltHlt2ExoticaSharedDiMuonNoIP',
+    Algorithm=CombineParticles(
+        'RebuiltHlt2ExoticaSharedDiMuonNoIPCombiner',
+        DecayDescriptor='KS0 -> mu+ mu-',
+        DaughtersCuts={'mu+': shared_dimuon_cuts, 'mu-': shared_dimuon_cuts},
+        CombinationCut="(AMAXDOCA('') < 0.5)",
+        MotherCut="(VFASPF(VCHI2PDOF) < 10)"),
+    RequiredSelections=[muons])
+displ_dimuons = Selection(
+    'RebuiltHlt2ExoticaDisplDiMuon',
+    Algorithm=FilterDesktop(
+        'RebuiltHlt2ExoticaDisplDiMuonFilter',
+        Code=(
+            "(((MM < 500.0) & (MINTREE('mu+'==ABSID,BPVIPCHI2()) > 4)) | "
+            "((MM > 500.0) & (MINTREE('mu+'==ABSID,BPVIPCHI2()) > 9)))&"
+            "(((MM < 500.0) & (MINTREE('mu+'==ABSID,PROBNNmu) > 0.5)) | "
+            "((MM > 500.0) & (MINTREE('mu+'==ABSID,PROBNNmu) > 0.8)))& "
+            "(PT > 1000.0)& (HASVERTEX)& (BPVIPCHI2() < 16)& (BPVVDCHI2 > 4)")),
+    RequiredSelections=[shared_dimuons])
+quad_muons = Selection(
+    'RebuiltHlt2ExoticaQuadMuonNoIP',
+    Algorithm=CombineParticles(
+        'RebuiltHlt2ExoticaQuadMuonNoIPCombiner',
+        DecayDescriptor='B0 -> KS0 KS0',
+        CombinationCut="APT > 0",
+        MotherCut="(HASVERTEX)& (VFASPF(VCHI2) < 10)"),
+    RequiredSelections=[shared_dimuons])
+# HLT2 line -> TES location of its rebuilt candidates
+hlt2_rebuilt = {}
+for line, line_sel in [('Hlt2ExoticaDisplDiMuon', displ_dimuons),
+                       ('Hlt2ExoticaQuadMuonNoIP', quad_muons)]:
+    line_seq = SelectionSequence('Rebuilt' + line + 'Seq', TopSelection=line_sel)
+    DaVinci().appendToMainSequence([line_seq])
+    hlt2_rebuilt[line] = os.path.join(DaVinci().RootInTES,
+                                      line_seq.outputLocation())
 
 # --- Decay mode config --------------------------------------------------------
 # --- Combination cuts ---
@@ -220,7 +272,6 @@ elif DECAY == 'eta2mumumumu':
     combination_cuts += " & (ANUM((ABSID == 'mu-') & (PT > 500*MeV)) > 0)"
     decay_descriptor = "eta -> mu+ mu- mu+ mu-"
 elif DECAY == 'eta2mumuee':
-    # TODO: need to apply eta_4mu logic here as well
     # TODO: need special trigger lines for electron
     # Half PT requirement for twice the number of final state particles
     daughter_cuts["mu+"] = "(PT > 250*MeV) & (P > 3*GeV)"
@@ -305,7 +356,8 @@ docaTool = GaudiPython.gbl.LoKi.Particles.DOCA(0, 0, dstTool)
 try: from ntuple import Ntuple
 except: from src.ntuple import Ntuple
 ntuple = Ntuple(outfile, IS_MC, DECAY, tes, genTool, rftTool, pvrTool,
-                None, dstTool, None, trkTool, l0Tool, hlt1Tool, hlt2Tool)
+                None, dstTool, None, trkTool, l0Tool, hlt1Tool, hlt2Tool,
+                hlt2_rebuilt)
 
 # Run.
 # Local sample
@@ -334,6 +386,8 @@ while evtnum < evtmax:
     # Scintilator pad multiplicity info from L0DUReport
     try: ntuple.ntuple['evt_spd'][0] = GaudiPython.gbl.LoKi.L0.DataValue('Spd(Mult)')(tes['Trig/L0/L0DUReport'])
     except: pass
+    # Event-level HLT2 decisions
+    ntuple.fillHlt2Decisions()
 
     # Create tools.
     if not ntuple.detTool: ntuple.detTool = gaudi.detSvc()[

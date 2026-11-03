@@ -42,6 +42,7 @@ ntuple/
 dump.txt
 *tes_dump*
 src/tes*
+src/dump.py
 
 # Prerequisites
 *.d

@@ -6,6 +6,7 @@
 import ROOT
 import array
 import os
+import re
 import GaudiPython
 from GaudiPython.Bindings import gbl
 from collections import OrderedDict
@@ -18,6 +19,7 @@ LHCB = gbl.LHCb
 
 # Tag configuration.
 TrkCats = [('ve', 1), ('tt', 2), ('it', 3), ('ot', 4), ('mu', 7)]
+# Trigger lines.
 l0Trgs = [
     'L0DiMuonDecision',
     'L0MuonDecision',
@@ -32,7 +34,9 @@ hlt1Trgs = [
 hlt2Trgs = [
     'Hlt2ExoticaPrmptDiMuonTurbo',
     'Hlt2ExoticaDiMuonNoIPTurbo',
-    'Hlt2.*Topo.*'  # TIS line
+    'Hlt2.*Topo.*',  # TIS line
+    'Hlt2ExoticaDisplDiMuon',
+    'Hlt2ExoticaQuadMuonNoIP'
 ]
 
 # =============================================================================
@@ -43,7 +47,8 @@ class Ntuple:
     """
 
     def __init__(self, name, is_mc, decay, tes, genTool, rftTool, pvrTool, velTool,
-                 dstTool, detTool, trkTool, l0Tool, hlt1Tool, hlt2Tool):
+                 dstTool, detTool, trkTool, l0Tool, hlt1Tool, hlt2Tool,
+                 hlt2Rebuilt):
         self.IS_MC = is_mc
         self.decay = decay
         self.tes = tes
@@ -57,6 +62,8 @@ class Ntuple:
         self.l0Tool = l0Tool
         self.hlt1Tool = hlt1Tool
         self.hlt2Tool = hlt2Tool
+        # HLT2 line -> TES location of its candidates rebuilt in ana.py
+        self.hlt2Rebuilt = hlt2Rebuilt
         self.saved = {}
         self.ntuple = OrderedDict()
         self.tfile = ROOT.TFile(name, 'RECREATE')
@@ -83,6 +90,11 @@ class Ntuple:
         )
         self.vrsInit('pvr', vrsVrt)
         self.vrsInit('tag', ['idx_pvr'] + vrsMom + vrsVrt + vrsTag + vrsTrg)
+        # TOS/TIS on the candidates of the HLT2 lines rebuilt
+        rebuiltIdxs = [i for i, line in enumerate(hlt2Trgs)
+                       if line in self.hlt2Rebuilt]
+        self.vrsInit('tag', ['hlt2_rebuilt_tos%i' % i for i in rebuiltIdxs] +
+                     ['hlt2_rebuilt_tis%i' % i for i in rebuiltIdxs])
         # NOTE not used: tag_ve_iso0, tag_ve_iso1, tag_ln_iso0, tag_ln_iso1,
         # self.vrsInit('tag', ['ve_iso0', 've_iso1', 'ln_iso0', 'ln_iso1'])
         # Daughter momentum from the mother's DecayTreeFitter fit.
@@ -94,7 +106,7 @@ class Ntuple:
         if self.IS_MC:
             # Reco to gen-level mapping
             self.vrsInit('prt', ['idx_gen'] + vrsMom + vrsPrt)
-            
+
             # Gen-level info
             vrsMcp = ['pid', 'q', 'px', 'py', 'pz', 'e', 'x', 'y', 'z']
             self.vrsInit('mcpvr', ['x', 'y', 'z'])
@@ -105,6 +117,9 @@ class Ntuple:
         self.ntuple['evt_n'] = array.array('d', [-1])
         self.ntuple['evt_tck'] = array.array('d', [-1])
         self.ntuple['evt_spd'] = array.array('d', [-1])
+        # Event-level decision of each HLT2 line
+        for i in range(len(hlt2Trgs)):
+            self.ntuple['evt_hlt2_dec%i' % i] = array.array('d', [-1])
 
         for key, val in self.ntuple.items():
             if type(val) is array.array:
@@ -262,28 +277,33 @@ class Ntuple:
 
     # ---------------------------------------------------------------------------
 
-    def turboTISTOS(self, obj, line, mode='tos'):
+    def turboTISTOS(self, obj, line, mode='tos', location=None):
         """
-        TOS/TIS of the offline candidate obj for a Turbo HLT2 line, from the
-        overlap of LHCb IDs between the line's online candidates (Turbo
-        container) and the tracks in obj's decay tree (LHCb-PUB-2014-039):
+        TOS/TIS of the offline candidate obj for an HLT2 line, from the
+        overlap of LHCb IDs between the line's online candidates and the tracks
+        in obj's decay tree (LHCb-PUB-2014-039):
         - TOS: some online candidate has more than 70% of the LHCb IDs of every
           one of its tracks on tracks of obj.
         - TIS: some online candidate has less than 1% of the LHCb IDs of every
           one of its tracks on tracks of obj.
-        A candidate can be both TOS and TIS. Returns False if the line did not
-        fire, and -1 if the decision or the Turbo container cannot be read.
+        The online candidates are read from location: by default the line's
+        Turbo container, for a Full-stream line its candidates rebuilt in
+        ana.py. A candidate can be both TOS and TIS. Returns False if the line
+        did not fire, and -1 if the decision cannot be read or the line fired
+        but no online candidates are available.
         """
         if not obj or mode not in ('tos', 'tis'): return False
-        # Did the line fire in this event? If so, get the candidates it fired on
-        # (the online candidates persisted in the Turbo container).
+        if location is None:
+            location = os.path.join(DaVinci().RootInTES, line, 'Particles')
+        # Did the line fire in this event? If so, get the candidates it fired on.
         try:
             reports = self.tes[os.path.join(DaVinci().RootInTES, 'Hlt2/DecReports')]
             report = reports.decReport(line + 'Decision')
             if not report or not report.decision(): return False
-            online_cands = self.tes[os.path.join(DaVinci().RootInTES, line, 'Particles')]
+            online_cands = self.tes[location]
+            # Not a container if nothing was written there
+            if online_cands.size() == 0: return -1
         except: return -1
-        if online_cands is None: return -1
 
         # All LHCb IDs (detector hits) on the tracks of the offline candidate
         offlineIDs = set()
@@ -303,6 +323,27 @@ class Ntuple:
             # TIS: no track of this online candidate shares hits with the signal
             if mode == 'tis' and max(fractions) < 0.01: return True
         return False
+
+    # ---------------------------------------------------------------------------
+
+    def fillHlt2Decisions(self):
+        """
+        Event-level decision of each HLT2 line in hlt2Trgs (evt_hlt2_dec<i>):
+        1 if the line (or any line matching the pattern) fired anywhere in the
+        event, 0 if not, -1 if the DecReports cannot be read.
+        """
+        try:
+            reports = self.tes[os.path.join(DaVinci().RootInTES, 'Hlt2/DecReports')]
+            names = reports.decisionNames()
+        except: return
+        fired = []
+        for k in range(names.size()):
+            if reports.decReport(names[k]).decision(): fired.append(str(names[k]))
+        for i, line in enumerate(hlt2Trgs):
+            dec = 0
+            for name in fired:
+                if re.fullmatch(line + 'Decision', name): dec = 1
+            self.ntuple['evt_hlt2_dec%i' % i][0] = dec
 
     # ---------------------------------------------------------------------------
 
@@ -425,20 +466,24 @@ class Ntuple:
                 self.hlt1Tool.setTriggerInput(name)
                 self.fill('%s_hlt1_tos%i' % (pre, i), self.hlt1Tool.tisTosTobTrigger().tos())
                 self.fill('%s_hlt1_tis%i' % (pre, i), self.hlt1Tool.tisTosTobTrigger().tis())
-            # Fill HLT2 TIS and TOS info (turboTISTOS for Turbo lines in data).
+            # Fill HLT2 TIS and TOS info from their respective trigger tools,
+            # either from the HLT2 tool or from turboTISTOS method
             for i, name in enumerate(hlt2Trgs):
-                if self.IS_MC or not name.endswith('Turbo'):
+                if not self.IS_MC and name in self.hlt2Rebuilt:
+                    self.fill('%s_hlt2_tos%i' % (pre, i), -1)
+                    self.fill('%s_hlt2_tis%i' % (pre, i), -1)
+                elif not self.IS_MC and name.endswith('Turbo'):
+                    self.fill('%s_hlt2_tos%i' % (pre, i), self.turboTISTOS(prt, name))
+                    self.fill('%s_hlt2_tis%i' % (pre, i), self.turboTISTOS(prt, name, mode='tis'))
+                else:
                     self.hlt2Tool.setTriggerInput(name + 'Decision')
                     self.fill('%s_hlt2_tos%i' % (pre, i), self.hlt2Tool.tisTosTobTrigger().tos())
                     self.fill('%s_hlt2_tis%i' % (pre, i), self.hlt2Tool.tisTosTobTrigger().tis())
-                else:
-                    self.fill('%s_hlt2_tos%i' % (pre, i), self.turboTISTOS(prt, name))
-                    self.fill('%s_hlt2_tis%i' % (pre, i), self.turboTISTOS(prt, name, mode='tis'))
-
-            # Non-Turbo HLT2 lines persist SelReports; use TriggerTisTos.
-            self.hlt2Tool.setTriggerInput('Hlt2ExoticaDisplDiMuon' + 'Decision')
-            self.fill('%s_hlt2_tos_displ' % pre, self.hlt2Tool.tisTosTobTrigger().tos())
-            self.fill('%s_hlt2_tis_displ' % pre, self.hlt2Tool.tisTosTobTrigger().tis())
+                # TIS and TOS on the rebuilt candidates (MC and data)
+                if name in self.hlt2Rebuilt:
+                    loc = self.hlt2Rebuilt[name]
+                    self.fill('%s_hlt2_rebuilt_tos%i' % (pre, i), self.turboTISTOS(prt, name, location=loc))
+                    self.fill('%s_hlt2_rebuilt_tis%i' % (pre, i), self.turboTISTOS(prt, name, mode='tis', location=loc))
 
         # Particle ID.
         self.fill('%s_pid' % pre, pid)
