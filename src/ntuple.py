@@ -70,14 +70,10 @@ class Ntuple:
         self.ttree = ROOT.TTree('tree', 'data')
         vrsVrt = ['x', 'y', 'z', 'dx', 'dy', 'dz']
         vrsMom = ['pid', 'px', 'py', 'pz', 'e']
-        vrsPrt = ['iso', 'mu', 'loose_mu', 'tight_mu', 'pnn_mu', 'pnn_pi',
-                  'pnn_k', 'pnn_p', 'pnn_ghost', 'prb_ghost', 'ip', 'ip_chi2',
-                  'x0', 'y0', 'z0', 't0', 'p0', 'id0', 'z1', 'id1', 'id2',
-                  'id3', 'xm2', 'ym2', 'zm2']
-        # NOTE not used: prt_iso, tag_ve_ns, tag_tt_ns, tag_it_ns, tag_ot_ns,
-        # tag_mu_ns
-        # self.vrsInit('prt_iso')
-        # self.vrsInit('tag', ['ve_ns', 'tt_ns', 'it_ns', 'ot_ns', 'mu_ns'])
+        vrsPrt = ['iso', 'mu', 'loose_mu', 'tight_mu', 'isnoth', 'isnote', 'pnn_mu', 'pnn_pi',
+                  'pnn_k', 'pnn_p', 'pnn_ghost', 'prb_ghost', 'ip', 'ip_chi2', 'x0', 'y0', 'z0',
+                  't0', 'p0', 'id0', 'z1', 'id1', 'id2', 'id3', 'xm2', 'ym2', 'zm2']
+        self.vrsInit('tag', ['ve_ns', 'tt_ns', 'it_ns', 'ot_ns', 'mu_ns'])
         vrsTag = ['m', 'dtf_m', 'dtf_dm', 'ip', 'ip_chi2', 'fd', 'fd_chi2',
                   'doca', 'dtf_chi2', 'chi2']
         vrsTrg = (
@@ -394,15 +390,15 @@ class Ntuple:
                     trk, mu = dtr.proto().track(), None
                     # Store each hit in each sub-detector in a dictionary
                     if trk: hits = self.hits(trk)
-                # 7 == CALO. If dtr has no hits in calo but does in muon
-                # chambers, add the muon track. (Muons should skip the calo.)
+                # 7 == Muon (LHCbID::Muon). Long tracks carry no muon-station
+                # hits, so take them from the MuonPID muon track for share().
                 if hits[7] == 0 and dtr.proto().muonPID():
                     mu = dtr.proto().muonPID().muonTrack()
                     trks += [(trk, mu)]
 
         if pre == 'tag':
             # Find shared hits.
-            # n = self.share(trks)
+            n = self.share(trks)
             # Maximum Distance of Closest Approach (DOCA) among daughters
             # from LoKiArrayFunctors.decorators import AMAXDOCA
             # Use PV as constraint
@@ -490,14 +486,14 @@ class Ntuple:
         # If there is a proto track, try to fill what information is available.
         if pro:
             # Fill muon information
-            try:
-                # Muon hypothesis
-                self.fill('%s_mu' % pre, pro.muonPID().IsMuon())
-                # More inclusive muon hypothesis
-                self.fill('%s_loose_mu' % pre, pro.muonPID().IsMuonLoose())
-                # More exclusive muon hypothesis
-                self.fill('%s_tight_mu' % pre, pro.muonPID().IsMuonTight())
-            except: pass
+            # Muon hypotheses (-1 for particles without MuonPID, e.g. photons)
+            mpid = pro.muonPID()
+            # Muon hypothesis
+            self.fill('%s_mu' % pre, mpid.IsMuon() if mpid else -1)
+            # More inclusive muon hypothesis
+            self.fill('%s_loose_mu' % pre, mpid.IsMuonLoose() if mpid else -1)
+            # More exclusive muon hypothesis
+            self.fill('%s_tight_mu' % pre, mpid.IsMuonTight() if mpid else -1)
             # Likelihood particle is muon, pion, kaon, proton, or ghost
             self.fill('%s_pnn_mu' % pre, pro.info(701, -100))
             self.fill('%s_pnn_pi' % pre, pro.info(702, -100))
@@ -506,7 +502,14 @@ class Ntuple:
             self.fill('%s_pnn_ghost' % pre, pro.info(705, -100))
             self.fill('%s_prb_ghost' % pre, pro.track().ghostProbability()
                       if pro.track() else -100)  # Info unavailable
-
+            # Fill photon information
+            # Neutral ID classifiers
+            isnoth, isnote = -1, -1
+            if pid == 22:
+                isnoth = pro.info(LHCB.ProtoParticle.IsNotH, -1)
+                isnote = pro.info(LHCB.ProtoParticle.IsNotE, -1)
+            self.fill('%s_isnoth' % pre, isnoth)
+            self.fill('%s_isnote' % pre, isnote)
             # Track
             trk = pro.track()
             ids = []
@@ -514,7 +517,6 @@ class Ntuple:
             if trk:
                 for i in trk.lhcbIDs():
                     if i.isVelo():
-                        # ?? What does detTool do? sensor()?
                         d = self.detTool.sensor(i.veloID())
                         ids += [(d.z(), i.lhcbID(), d, i)]
                     ids.sort()
@@ -528,7 +530,6 @@ class Ntuple:
                     self.fill('%s_t%i' % (pre, hit), -1)
                     self.fill('%s_p%i' % (pre, hit), -1)
                     continue
-                # ?? ADDITIONAL EXPLANATION NEEDED ??
                 # Calculate track parameters based on z position
                 z, _, d, i = ids[hit]
                 s = i.veloID()
@@ -559,7 +560,8 @@ class Ntuple:
                 self.fill('%s_xm2' % pre, v.x())
                 self.fill('%s_ym2' % pre, v.y())
                 self.fill('%s_zm2' % pre, v.z())
-
+            else:
+                for c in ('xm2', 'ym2', 'zm2'): self.fill('%s_%s' % (pre, c), -1)
         # Find linked MC particle matches only for daughters using 
         # DaVinciSmartAssociator
         if pre == 'prt' and self.IS_MC:

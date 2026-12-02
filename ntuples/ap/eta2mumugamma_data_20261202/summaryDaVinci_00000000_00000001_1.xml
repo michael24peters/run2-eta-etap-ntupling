@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<summary xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.0" xsi:noNamespaceSchemaLocation="$XMLSUMMARYBASEROOT/xml/XMLSummary.xsd">
+	<success>True</success>
+	<step>finalize</step>
+	<usage>
+		<stat useOf="MemoryMaximum" unit="KB">3203352.0</stat>
+	</usage>
+	<input>
+		<file GUID="74237C2A-5CCB-E811-BC05-B083FECEA722" name="PFN:/data/home/michael24peters/ana/data/00080042_00003916_1.leptons.mdst" status="full">178494</file>
+	</input>
+	<output />
+	<counters>
+		<counter name="L0DUFromRaw/L0DU RawBank Size (Bytes)">22133256</counter>
+		<counter name="UnpackHlt2LongTracks/# Unpacked Tracks">1165586</counter>
+		<counter name="UnpackHlt2LongRichPIDs/# UnPackedData">1115168</counter>
+		<counter name="UnpackHlt2MuonPIDs/# UnPackedData">1160620</counter>
+		<counter name="UnpackHlt2DownstreamTracks/# Unpacked Tracks">296511</counter>
+		<counter name="UnpackHlt2DownstreamRichPIDs/# UnPackedData">276268</counter>
+		<counter name="UnpackHlt2VeloPVTracks/# Unpacked Tracks">3521880</counter>
+		<counter name="UnpackHlt2MuonPIDSegments/# Unpacked Tracks">37450</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked FlavourTags">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked MuonPIDs">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked Particles">15910</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked ProtoParticles">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked RecVertices">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked RichPIDs">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked Tracks">0</counter>
+		<counter name="Leptons_PsAndVsUnpack/# Unpacked Vertices">5379</counter>
+		<counter name="TriggerFilters_HLT2/#passed">28103</counter>
+		<counter name="REBUILD:StdAllLooseMuons/#accept">28102</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# KS0 -&gt; mu+  mu-">29619</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# Phys/REBUILD:StdAllLooseMuons">118825</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# input particles">118825</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# mu+">29109</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# mu-">29159</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/# selected">29619</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/#accept">28056</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/#pass combcut">29936</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/#pass mother cut">29619</counter>
+		<counter name="RebuiltHlt2ExoticaSharedDiMuonNoIP/Error from IParticleCombiner, skip the combination">1</counter>
+		<counter name="RebuiltHlt2ExoticaDisplDiMuon/# Phys/RebuiltHlt2ExoticaSharedDiMuonNoIP">29619</counter>
+		<counter name="RebuiltHlt2ExoticaDisplDiMuon/# input particles">29619</counter>
+		<counter name="RebuiltHlt2ExoticaDisplDiMuon/#accept">429</counter>
+		<counter name="RebuiltHlt2ExoticaDisplDiMuon/#passed">430</counter>
+		<counter name="RebuiltHlt2ExoticaDisplDiMuon/efficiency">430</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/# B0 -&gt; KS0  KS0">76</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/# KS0">29619</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/# Phys/RebuiltHlt2ExoticaSharedDiMuonNoIP">29619</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/# input particles">29619</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/# selected">76</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/#accept">38</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/#pass combcut">82</counter>
+		<counter name="RebuiltHlt2ExoticaQuadMuonNoIP/#pass mother cut">76</counter>
+		<counter name="REBUILD:StdLooseAllPhotons/#accept">27977</counter>
+		<counter name="sel/# Phys/REBUILD:StdAllLooseMuons">118605</counter>
+		<counter name="sel/# Phys/REBUILD:StdLooseAllPhotons">954105</counter>
+		<counter name="sel/# eta -&gt; mu+  mu-  gamma">7863</counter>
+		<counter name="sel/# gamma">196592</counter>
+		<counter name="sel/# input particles">1072710</counter>
+		<counter name="sel/# mu+">41770</counter>
+		<counter name="sel/# mu-">41612</counter>
+		<counter name="sel/# selected">7863</counter>
+		<counter name="sel/#accept">5042</counter>
+		<counter name="sel/#pass combcut">7906</counter>
+		<counter name="sel/#pass mother cut">7863</counter>
+		<counter name="CounterSummarySvc/handled">178496</counter>
+	</counters>
+	<lumiCounters />
+</summary>
