@@ -250,7 +250,7 @@ required_selections = [muons]
 if DECAY == 'eta2mumugamma':
     daughter_cuts["mu+"] = "(PT > 500*MeV) & (P > 3*GeV)"
     daughter_cuts["mu-"] = "(PT > 500*MeV) & (P > 3*GeV)"
-    daughter_cuts["gamma"] = "(PT > 500*MeV) & (CL > 0.2)"
+    daughter_cuts["gamma"] = "(PT > 500*MeV)"
     required_selections.append(photons)
     if IS_SAMPLE: outfile = 'ntuples/eta2MuMuGamma' + ('_mc' if IS_MC else '') + extension
     decay_descriptor = "eta -> mu+ mu- gamma"
